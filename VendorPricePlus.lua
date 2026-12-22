@@ -152,9 +152,10 @@ if Compat.IsForever()
         if not item then return end
 
         local unitPrice = select(11, Compat.GetItemInfo(item))
-        local stackPrice = tonumber(lineData.price)
+        local stackPrice = lineData.price
 
-        if not unitPrice or unitPrice <= 0 or not stackPrice or stackPrice <= 0 then
+        if not Compat.CanAccessNumber(unitPrice) or unitPrice <= 0
+            or not Compat.CanAccessNumber(stackPrice) or stackPrice <= 0 then
             return
         end
 
@@ -164,12 +165,13 @@ if Compat.IsForever()
         -- rewrites the visible presentation so installing Auctionator does not
         -- change the vocabulary players see.
         local owner = tt.GetOwner and tt:GetOwner()
-        local count = owner and tonumber(owner.count) or 1
+        local count = owner and Compat.ResolveStackCount(owner.count, item, false) or 1
 
         -- When another pricing addon is active, defer presentation until the
         -- tooltip is complete. Only add a missing Vendor row or verified stack.
         if IsAuctionatorLoaded() then
-            local verifiedCount = contextKey == "inventoryBank" and count >= 2 and count or nil
+            local verifiedCount = contextKey == "inventoryBank" and count >= 2
+                and count % 1 == 0 and stackPrice == unitPrice * count and count or nil
             VP:QueuePriceReconciliation(tt, contextKey, verifiedCount, stackPrice)
             return
         end
@@ -401,11 +403,15 @@ function VP:SetPrice(tt, _, source, count, item)
 
             if IsAuctionatorLoaded() then
                 if count >= 2 then
-                    tt:AddDoubleLine(
-                        NORMAL_FONT_COLOR:WrapTextInColorCode(stackText),
-                        FormatMoneyWithIcons(stackPrice),
-                        1, 1, 1, 1, 1, 1
-                    )
+                    if self:ShouldGroupVendorPrices() and tt == GameTooltip then
+                        self:QueuePriceReconciliation(tt, context, count, stackPrice, true)
+                    else
+                        tt:AddDoubleLine(
+                            NORMAL_FONT_COLOR:WrapTextInColorCode(stackText),
+                            FormatMoneyWithIcons(stackPrice),
+                            1, 1, 1, 1, 1, 1
+                        )
+                    end
                 end
             else
                 tt:AddDoubleLine(
@@ -436,6 +442,7 @@ end
 if GameTooltip and GameTooltip.HasScript and GameTooltip:HasScript("OnTooltipCleared") then
     GameTooltip:HookScript("OnTooltipCleared", function(tt)
         tt.__VendorPricePlusLegacyPriceAdded = nil
+        tt.__VendorPricePlusReconcile = nil
     end)
 end
 

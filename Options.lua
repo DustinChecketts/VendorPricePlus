@@ -23,6 +23,10 @@ function VP:EnsureSettingsDefaults()
     VendorPricePlusDB = VendorPricePlusDB or {}
     VendorPricePlusDB.contexts = VendorPricePlusDB.contexts or {}
 
+    if VendorPricePlusDB.groupVendorPrices == nil then
+        VendorPricePlusDB.groupVendorPrices = false
+    end
+
     for key, defaultValue in pairs(CONTEXT_DEFAULTS) do
         if VendorPricePlusDB.contexts[key] == nil then
             VendorPricePlusDB.contexts[key] = defaultValue
@@ -38,6 +42,16 @@ end
 function VP:SetContextEnabled(key, enabled)
     self:EnsureSettingsDefaults()
     VendorPricePlusDB.contexts[key] = enabled and true or false
+end
+
+function VP:ShouldGroupVendorPrices()
+    self:EnsureSettingsDefaults()
+    return VendorPricePlusDB.groupVendorPrices == true
+end
+
+function VP:SetGroupVendorPrices(enabled)
+    self:EnsureSettingsDefaults()
+    VendorPricePlusDB.groupVendorPrices = enabled and true or false
 end
 
 -- Register settings on every supported client. SavedVariables are initialized
@@ -66,7 +80,7 @@ local function CreateOptionsPanel(self)
 
     local subtitle = self:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
-    subtitle:SetText("Choose where you\'d like to see vendor prices. All options are enabled by default.")
+    subtitle:SetText("Choose where to show vendor prices and how to group them.")
 
     local heading = self:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     heading:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 0, -22)
@@ -85,7 +99,7 @@ local function CreateOptionsPanel(self)
     -- This keeps the controls in a perfectly straight column and makes spacing
     -- predictable if labels or rows are changed later.
     local firstY = -118
-    local rowSpacing = 46
+    local rowSpacing = 33
     local checks = {}
 
     for index, choice in ipairs(choices) do
@@ -106,6 +120,25 @@ local function CreateOptionsPanel(self)
 
     self.vppChecks = checks
 
+    local grouping = self:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    grouping:SetPoint("TOPLEFT", 16, firstY - (#choices * rowSpacing) - 12)
+    grouping:SetText("Price Grouping")
+
+    local groupCheck = CreateFrame("CheckButton", nil, self, "UICheckButtonTemplate")
+    groupCheck:SetPoint("TOPLEFT", grouping, "BOTTOMLEFT", -4, -8)
+    groupCheck:SetChecked(VP:ShouldGroupVendorPrices())
+    local groupLabel = groupCheck:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    groupLabel:SetPoint("LEFT", groupCheck, "RIGHT", 2, 0)
+    groupLabel:SetText("Group vendor unit and stack prices")
+    groupCheck:SetScript("OnClick", function(button)
+        VP:SetGroupVendorPrices(button:GetChecked())
+    end)
+
+    local explanation = self:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    explanation:SetPoint("TOPLEFT", groupCheck, "BOTTOMLEFT", 4, -3)
+    explanation:SetText("Unchecked: keep Vendor and Auction unit prices together.")
+    self.vppGroupCheck = groupCheck
+
     local defaultsButton = CreateFrame("Button", nil, self, "UIPanelButtonTemplate")
     defaultsButton:SetSize(110, 24)
     defaultsButton:SetPoint("TOPRIGHT", self, "TOPRIGHT", -18, -16)
@@ -114,6 +147,8 @@ local function CreateOptionsPanel(self)
         for key, defaultValue in pairs(CONTEXT_DEFAULTS) do
             VP:SetContextEnabled(key, defaultValue)
         end
+        VP:SetGroupVendorPrices(false)
+        self.vppGroupCheck:SetChecked(false)
         for _, row in ipairs(self.vppChecks) do
             row.button:SetChecked(VP:IsContextEnabled(row.key))
         end
@@ -122,6 +157,7 @@ end
 
 panel:SetScript("OnShow", function(self)
     CreateOptionsPanel(self)
+    self.vppGroupCheck:SetChecked(VP:ShouldGroupVendorPrices())
     -- Refresh checkboxes when reopening after an external settings change.
     for _, row in ipairs(self.vppChecks or {}) do
         row.button:SetChecked(VP:IsContextEnabled(row.key))
